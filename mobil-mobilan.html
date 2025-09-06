@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Game Balap Mobil Pro</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Press Start 2P', cursive;
+            background-color: #1a1a1a;
+            color: white;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+        .game-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .game-container {
+            border: 8px solid #4a4a4a;
+            border-radius: 12px;
+            box-shadow: 0 0 25px rgba(0, 0, 0, 0.7);
+            background-color: #2c2c2c;
+            position: relative;
+            width: 90vw;
+            max-width: 400px;
+            aspect-ratio: 9 / 16;
+            overflow: hidden;
+        }
+        canvas {
+            background-color: #333;
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            background-color: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(5px);
+            z-index: 10;
+            padding: 20px;
+        }
+        .hidden {
+            display: none;
+        }
+        .score-display {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            font-size: 1.2rem;
+            color: #fff;
+            text-shadow: 2px 2px 4px #000;
+            z-index: 5;
+        }
+        .button {
+            background-color: #007bff;
+            color: white;
+            padding: 15px 25px;
+            margin-top: 15px;
+            border: none;
+            border-radius: 8px;
+            font-size: 1.1rem;
+            cursor: pointer;
+            text-transform: uppercase;
+            box-shadow: 0 5px #0056b3;
+            transition: all 0.1s ease-in-out;
+        }
+        .button:hover { background-color: #008cff; }
+        .button:active {
+            transform: translateY(5px);
+            box-shadow: 0 0 #0056b3;
+        }
+        .button-secondary {
+            background-color: #6c757d;
+            box-shadow: 0 5px #4a4e53;
+        }
+        .button-secondary:hover { background-color: #7a828a; }
+        .button-secondary:active { box-shadow: 0 0 #4a4e53; }
+        
+        #shop-container {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            margin-top: 20px;
+        }
+        .car-option {
+            width: 60px;
+            height: 60px;
+            border: 4px solid #fff;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .car-option:hover { transform: scale(1.1); }
+        .car-option.selected {
+            border-color: #00ff00;
+            box-shadow: 0 0 15px #00ff00;
+        }
+
+        #controls-container {
+            display: flex;
+            justify-content: space-between;
+            width: 90vw;
+            max-width: 400px;
+            margin-top: 15px;
+        }
+        .control-button {
+            width: 100px;
+            height: 100px;
+            background-color: #444;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 2.5rem;
+            color: white;
+            box-shadow: 0 8px #222;
+            user-select: none;
+        }
+        .control-button:active {
+            transform: translateY(8px);
+            box-shadow: none;
+        }
+        #new-highscore-banner {
+            color: #ffd700;
+            font-size: 1.2rem;
+            text-shadow: 0 0 10px #ffd700;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-wrapper">
+        <div class="game-container">
+            <div id="score" class="score-display">SKOR: 0</div>
+            <canvas id="gameCanvas"></canvas>
+            
+            <!-- UI Home -->
+            <div id="homeScreen" class="ui-overlay">
+                <h1 class="text-4xl font-bold mb-2">BALAP PRO</h1>
+                <p class="mb-4">Skor Tertinggi: <span id="highScoreDisplay">0</span></p>
+                <button id="playButton" class="button">Mulai</button>
+                <button id="shopButton" class="button button-secondary">Toko</button>
+            </div>
+
+            <!-- UI Shop -->
+            <div id="shopScreen" class="ui-overlay hidden">
+                <h1 class="text-3xl font-bold mb-4">PILIH MOBIL</h1>
+                <div id="shop-container"></div>
+                <button id="backButton" class="button button-secondary">Kembali</button>
+            </div>
+            
+            <!-- UI Game Over -->
+            <div id="gameOverScreen" class="ui-overlay hidden">
+                <h1 class="text-4xl font-bold mb-4">GAME OVER</h1>
+                <div id="new-highscore-banner" class="hidden">REKOR BARU!</div>
+                <p class="mb-2">Skor Akhir:</p>
+                <p id="finalScore" class="text-3xl mb-6">0</p>
+                <button id="restartButton" class="button">Coba Lagi</button>
+            </div>
+        </div>
+        <div id="controls-container">
+            <div id="leftButton" class="control-button">A</div>
+            <div id="rightButton" class="control-button">B</div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // UI Elements
+        const homeScreen = document.getElementById('homeScreen');
+        const shopScreen = document.getElementById('shopScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const scoreElement = document.getElementById('score');
+        const finalScoreElement = document.getElementById('finalScore');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        const newHighScoreBanner = document.getElementById('new-highscore-banner');
+        
+        // Buttons
+        const playButton = document.getElementById('playButton');
+        const shopButton = document.getElementById('shopButton');
+        const backButton = document.getElementById('backButton');
+        const restartButton = document.getElementById('restartButton');
+        const leftButton = document.getElementById('leftButton');
+        const rightButton = document.getElementById('rightButton');
+
+        // Game State
+        let gameState = 'HOME'; // HOME, PLAYING, GAMEOVER, SHOP
+        let playerCar, obstacles, roadLines, score, gameSpeed, keys, particles, highScore;
+
+        // Car styles
+        const carStyles = [
+            { id: 'red', body: '#d92525', roof: '#a61c1c', light: '#ffdd00' },
+            { id: 'blue', body: '#2563eb', roof: '#1d4ed8', light: '#ffdd00' },
+            { id: 'green', body: '#16a34a', roof: '#15803d', light: '#ffdd00' },
+            { id: 'yellow', body: '#facc15', roof: '#eab308', light: '#ffffff' },
+            { id: 'purple', body: '#9333ea', roof: '#7e22ce', light: '#ffdd00' },
+            { id: 'white', body: '#e5e7eb', roof: '#9ca3af', light: '#ffdd00' },
+        ];
+        let selectedCarStyle = carStyles[0];
+
+        // Canvas setup
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+        }
+
+        // --- Drawing Functions ---
+        function drawCar(x, y, width, height, style) {
+            const bodyHeight = height * 0.8;
+            const roofHeight = height * 0.4;
+            const roofWidth = width * 0.8;
+            
+            // Body
+            ctx.fillStyle = style.body;
+            ctx.fillRect(x, y, width, bodyHeight);
+            
+            // Roof
+            ctx.fillStyle = style.roof;
+            ctx.fillRect(x + (width - roofWidth) / 2, y + height * 0.1, roofWidth, roofHeight);
+
+            // Lights
+            ctx.fillStyle = style.light;
+            ctx.fillRect(x + width * 0.1, y - height * 0.05, width * 0.2, height * 0.05);
+            ctx.fillRect(x + width * 0.7, y - height * 0.05, width * 0.2, height * 0.05);
+        }
+        
+        function drawRoadLines() {
+            ctx.fillStyle = 'white';
+            roadLines.forEach(line => {
+                ctx.fillRect(line.x, line.y, line.width, line.height);
+            });
+        }
+        
+        function drawObstacles() {
+            obstacles.forEach(obstacle => {
+                drawCar(obstacle.x, obstacle.y, obstacle.width, obstacle.height, obstacle.style);
+            });
+        }
+        
+        function drawParticles() {
+            particles.forEach((p, index) => {
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1.0;
+            });
+        }
+
+        // --- Update Functions ---
+        function updateRoadLines() {
+            roadLines.forEach(line => {
+                line.y += gameSpeed;
+                if (line.y > canvas.height) line.y = -line.height;
+            });
+        }
+        
+        function updatePlayer() {
+            if ((keys.ArrowLeft || keys.a) && playerCar.x > 0) {
+                playerCar.x -= playerCar.speed;
+            }
+            if ((keys.ArrowRight || keys.b) && playerCar.x < canvas.width - playerCar.width) {
+                playerCar.x += playerCar.speed;
+            }
+        }
+        
+        function updateObstacles() {
+            if (Math.random() < 0.035) { // Spawn rate
+                const carWidth = canvas.width * 0.15;
+                const carHeight = carWidth * 1.8;
+                obstacles.push({
+                    x: Math.random() * (canvas.width - carWidth),
+                    y: -carHeight,
+                    width: carWidth,
+                    height: carHeight,
+                    style: carStyles[Math.floor(Math.random() * carStyles.length)]
+                });
+            }
+
+            obstacles.forEach((obstacle, index) => {
+                obstacle.y += gameSpeed;
+                if (obstacle.y > canvas.height) {
+                    obstacles.splice(index, 1);
+                    score++;
+                    scoreElement.textContent = `SKOR: ${score}`;
+                    if (score > 0 && score % 10 === 0) gameSpeed += 0.5;
+                }
+            });
+        }
+        
+        function updateParticles() {
+            for(let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.1; // gravity
+                p.life -= 0.02;
+                if(p.life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        // --- Game Logic ---
+        function checkCollision() {
+            obstacles.forEach(obstacle => {
+                if (
+                    playerCar.x < obstacle.x + obstacle.width &&
+                    playerCar.x + playerCar.width > obstacle.x &&
+                    playerCar.y < obstacle.y + obstacle.height &&
+                    playerCar.y + playerCar.height > obstacle.y
+                ) {
+                    gameOver();
+                }
+            });
+        }
+
+        function createExplosion(x, y) {
+            for (let i = 0; i < 50; i++) {
+                particles.push({
+                    x: x + playerCar.width / 2,
+                    y: y + playerCar.height / 2,
+                    vx: (Math.random() - 0.5) * 5,
+                    vy: (Math.random() - 0.5) * 5,
+                    size: Math.random() * 5 + 2,
+                    color: ['#ff4500', '#ffd700', '#808080'][Math.floor(Math.random() * 3)],
+                    life: 1
+                });
+            }
+        }
+        
+        function init() {
+            resizeCanvas();
+            const carWidth = canvas.width * 0.15;
+            const carHeight = carWidth * 1.8;
+            
+            playerCar = {
+                x: canvas.width / 2 - carWidth / 2,
+                y: canvas.height - carHeight - 20,
+                width: carWidth,
+                height: carHeight,
+                speed: 7,
+                style: selectedCarStyle
+            };
+
+            obstacles = [];
+            roadLines = [];
+            particles = [];
+            score = 0;
+            gameSpeed = 4;
+            keys = { ArrowLeft: false, ArrowRight: false, a: false, b: false };
+
+            scoreElement.textContent = `SKOR: 0`;
+            scoreElement.classList.remove('hidden');
+            
+            for (let i = 0; i < 5; i++) {
+                roadLines.push({
+                    x: canvas.width / 2 - 5,
+                    y: i * (canvas.height / 4),
+                    width: 10,
+                    height: 50
+                });
+            }
+        }
+        
+        function gameOver() {
+            if (gameState === 'GAMEOVER') return;
+            gameState = 'GAMEOVER';
+            createExplosion(playerCar.x, playerCar.y);
+            
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('carRacerHighScore', highScore);
+                newHighScoreBanner.classList.remove('hidden');
+            } else {
+                newHighScoreBanner.classList.add('hidden');
+            }
+            
+            setTimeout(() => {
+                scoreElement.classList.add('hidden');
+                finalScoreElement.textContent = score;
+                gameOverScreen.classList.remove('hidden');
+            }, 1500); // Wait for animation to finish
+        }
+
+        // --- Screen Management ---
+        function showHomeScreen() {
+            gameState = 'HOME';
+            homeScreen.classList.remove('hidden');
+            shopScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            scoreElement.classList.add('hidden');
+            loadHighScore();
+        }
+
+        function showShopScreen() {
+            gameState = 'SHOP';
+            homeScreen.classList.add('hidden');
+            shopScreen.classList.remove('hidden');
+        }
+
+        function startGame() {
+            gameState = 'PLAYING';
+            homeScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            init();
+        }
+
+        // --- High Score ---
+        function loadHighScore() {
+            highScore = localStorage.getItem('carRacerHighScore') || 0;
+            highScoreDisplay.textContent = highScore;
+        }
+
+        // --- Shop Setup ---
+        function populateShop() {
+            const shopContainer = document.getElementById('shop-container');
+            shopContainer.innerHTML = '';
+            carStyles.forEach(style => {
+                const option = document.createElement('canvas');
+                option.width = 60;
+                option.height = 60;
+                option.classList.add('car-option');
+                option.dataset.styleId = style.id;
+                
+                const carCtx = option.getContext('2d');
+                drawCar(15, 5, 30, 50, style); // Draw preview car
+
+                if (style.id === selectedCarStyle.id) {
+                    option.classList.add('selected');
+                }
+
+                option.addEventListener('click', () => {
+                    selectedCarStyle = style;
+                    localStorage.setItem('selectedCar', style.id);
+                    document.querySelectorAll('.car-option').forEach(el => el.classList.remove('selected'));
+                    option.classList.add('selected');
+                });
+
+                shopContainer.appendChild(option);
+            });
+        }
+        
+        // --- Main Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            updateRoadLines();
+            drawRoadLines();
+
+            if (gameState === 'PLAYING') {
+                updatePlayer();
+                updateObstacles();
+                checkCollision();
+                drawObstacles();
+                drawCar(playerCar.x, playerCar.y, playerCar.width, playerCar.height, playerCar.style);
+            } else if (gameState === 'GAMEOVER') {
+                updateParticles();
+                drawObstacles();
+                drawCar(playerCar.x, playerCar.y, playerCar.width, playerCar.height, playerCar.style);
+                drawParticles();
+            }
+        }
+        
+        // --- Event Listeners ---
+        playButton.addEventListener('click', startGame);
+        restartButton.addEventListener('click', startGame);
+        shopButton.addEventListener('click', showShopScreen);
+        backButton.addEventListener('click', showHomeScreen);
+        
+        window.addEventListener('keydown', e => { if (e.key in keys) keys[e.key] = true; });
+        window.addEventListener('keyup', e => { if (e.key in keys) keys[e.key] = false; });
+
+        // On-screen controls
+        leftButton.addEventListener('mousedown', () => keys.a = true);
+        leftButton.addEventListener('mouseup', () => keys.a = false);
+        leftButton.addEventListener('touchstart', (e) => { e.preventDefault(); keys.a = true; });
+        leftButton.addEventListener('touchend', () => keys.a = false);
+
+        rightButton.addEventListener('mousedown', () => keys.b = true);
+        rightButton.addEventListener('mouseup', () => keys.b = false);
+        rightButton.addEventListener('touchstart', (e) => { e.preventDefault(); keys.b = true; });
+        rightButton.addEventListener('touchend', () => keys.b = false);
+
+        // --- Initialization ---
+        window.addEventListener('resize', () => {
+            if (gameState === 'PLAYING') init();
+            else resizeCanvas();
+        });
+        
+        const savedCarId = localStorage.getItem('selectedCar');
+        if (savedCarId) {
+            selectedCarStyle = carStyles.find(s => s.id === savedCarId) || carStyles[0];
+        }
+
+        populateShop();
+        showHomeScreen();
+        init(); // Call init to set up initial road lines
+        animate(); // Start the main animation loop
+    </script>
+</body>
+</html>
